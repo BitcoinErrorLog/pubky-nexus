@@ -13,8 +13,6 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 start=$(date +%s)
-# shellcheck source=heavy-lock.sh
-source "$ROOT/scripts/heavy-lock.sh"
 # shellcheck source=prepush-stamp.sh
 source "$ROOT/scripts/prepush-stamp.sh"
 prepush_mode_init || exit 1
@@ -84,24 +82,12 @@ else
   echo "prepush: packages ${packages[*]}"
 fi
 
-# Sibling worktrees share one Cargo target unless this gate overrides it.
-# A shared target can run another tree's test binary. This checkout gets its own;
-# PREPUSH_CARGO_TARGET names a different one.
-shared_target="${CARGO_TARGET_DIR:-}"
-private_target="${PREPUSH_CARGO_TARGET:-/Volumes/t7/vibes-dev/.cargo-target/pubky-nexus/$(basename "$ROOT")}"
-if [ ! -d "$private_target" ] && [ -n "$shared_target" ] && [ -d "$shared_target" ] && [ "$shared_target" != "$private_target" ]; then
-  seed="${private_target}.partial"
-  rm -rf "$seed"
-  mkdir -p "$(dirname "$private_target")"
-  if cp -cR "$shared_target" "$seed" 2>/dev/null || cp -R "$shared_target" "$seed"; then
-    mv "$seed" "$private_target"
-  else
-    rm -rf "$seed"
-    mkdir -p "$private_target"
-  fi
+# Optional per-checkout Cargo target override when multiple worktrees share
+# one machine; defaults to CARGO_TARGET_DIR or the checkout's own target/.
+if [ -n "${PREPUSH_CARGO_TARGET:-}" ]; then
+  mkdir -p "$PREPUSH_CARGO_TARGET"
+  export CARGO_TARGET_DIR="$PREPUSH_CARGO_TARGET"
 fi
-mkdir -p "$private_target"
-export CARGO_TARGET_DIR="$private_target"
 
 echo "prepush: cargo fmt"
 cargo fmt --check
@@ -140,7 +126,7 @@ else
 fi
 test_cmd="cargo run -p nexusd -- db mock"
 if [ "${#cargo_test_scope[@]}" -gt 0 ]; then
-  test_cmd+=" && cargo test ${cargo_test_scope[*]} --lib --bins --tests --no-fail-fast -- --test-threads=1"
+  test_cmd+=" && cargo test ${cargo_test_scope[*]} --lib --bins --no-fail-fast && cargo test ${cargo_test_scope[*]} --tests --no-fail-fast -- --test-threads=1"
 fi
 if [ "$watcher" = 1 ]; then
   test_cmd+=" && cargo nextest run -p nexus-watcher --no-fail-fast -j 1"
@@ -228,11 +214,11 @@ fi
 
 echo "prepush: cargo clippy"
 # Same lint set as .github/workflows/lint.yml.
-run_heavy cargo cargo clippy "${clippy_scope[@]}" --all-targets -- -D warnings -A clippy::double_must_use
+cargo clippy "${clippy_scope[@]}" --all-targets -- -D warnings -A clippy::double_must_use
 
 echo "prepush: cargo test"
 echo "  ${test_cmd}"
-run_heavy cargo bash -c "$test_cmd"
+bash -c "$test_cmd"
 
 prepush_stamp "$sha"
 seconds="$(( $(date +%s) - start ))"

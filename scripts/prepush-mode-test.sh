@@ -80,7 +80,7 @@ NEO4J_DB_USERNAME=neo4j
 NEO4J_PASSWORD=12345678
 EOF
 cp "$DIR/prepush.sh" "$DIR/prepush-stamp.sh" "$DIR/prepush-packages.sh" \
-  "$DIR/prepush-pg.sh" "$DIR/heavy-lock.sh" scripts/
+  "$DIR/prepush-pg.sh" scripts/
 printf '/target\n' > .gitignore
 git add -A
 git commit -qm base
@@ -193,7 +193,6 @@ gate() {
   FAKE_LOG="$WORK/log" PATH="$WORK/bin:$PATH" PREPUSH_BASE="$BASE" \
     PREPUSH_CARGO_TARGET="$WORK/target" PREPUSH_PG_PORT=55999 \
     NEXUS_PG_LEGACY_NAME="prepush-mode-test-legacy-$$" \
-    HEAVY_LOCK_DIR="$WORK/locks" HEAVY_DISK_VOLUMES="" \
     bash scripts/prepush.sh </dev/null >"$WORK/out" 2>&1 || st=$?
   printf '%s\n' "$st"
 }
@@ -216,7 +215,8 @@ expect_ok "$st" "nexusd fast" fast
 [ "$(cargo_log)" = "fmt --check
 clippy -p nexusd --all-targets -- -D warnings -A clippy::double_must_use
 run -p nexusd -- db mock
-test -p nexusd --lib --bins --tests --no-fail-fast -- --test-threads=1" ] \
+test -p nexusd --lib --bins --no-fail-fast
+test -p nexusd --tests --no-fail-fast -- --test-threads=1" ] \
   || fail "nexusd fast: cargo calls: $(cargo_log)"
 
 echo "test: gate: fast widens a watcher change to nexusd and the examples"
@@ -226,7 +226,8 @@ expect_ok "$st" "watcher fast" fast
 [ "$(cargo_log)" = "fmt --check
 clippy -p nexus-examples -p nexus-watcher -p nexusd --all-targets -- -D warnings -A clippy::double_must_use
 run -p nexusd -- db mock
-test -p nexus-examples -p nexusd --lib --bins --tests --no-fail-fast -- --test-threads=1
+test -p nexus-examples -p nexusd --lib --bins --no-fail-fast
+test -p nexus-examples -p nexusd --tests --no-fail-fast -- --test-threads=1
 nextest run -p nexus-watcher --no-fail-fast -j 1" ] \
   || fail "watcher fast: cargo calls: $(cargo_log)"
 
@@ -237,7 +238,8 @@ expect_ok "$st" "common fast" fast
 [ "$(cargo_log)" = "fmt --check
 clippy -p nexus-common -p nexus-examples -p nexus-watcher -p nexus-webapi -p nexusd --all-targets -- -D warnings -A clippy::double_must_use
 run -p nexusd -- db mock
-test -p nexus-common -p nexus-examples -p nexus-webapi -p nexusd --lib --bins --tests --no-fail-fast -- --test-threads=1
+test -p nexus-common -p nexus-examples -p nexus-webapi -p nexusd --lib --bins --no-fail-fast
+test -p nexus-common -p nexus-examples -p nexus-webapi -p nexusd --tests --no-fail-fast -- --test-threads=1
 nextest run -p nexus-watcher --no-fail-fast -j 1" ] \
   || fail "common fast: cargo calls: $(cargo_log)"
 
@@ -253,7 +255,8 @@ done
 workspace_calls="fmt --check
 clippy --workspace --all-targets -- -D warnings -A clippy::double_must_use
 run -p nexusd -- db mock
-test --workspace --exclude nexus-watcher --lib --bins --tests --no-fail-fast -- --test-threads=1
+test --workspace --exclude nexus-watcher --lib --bins --no-fail-fast
+test --workspace --exclude nexus-watcher --tests --no-fail-fast -- --test-threads=1
 nextest run -p nexus-watcher --no-fail-fast -j 1"
 
 echo "test: gate: fast runs the workspace for a docker/ change"
